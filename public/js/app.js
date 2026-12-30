@@ -92,14 +92,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // 4. Halaman Unggah Data & Stepper Status Proses AI
+    // 4. unggah data & status proses AI
     const dropzone = document.getElementById('csvDropzone');
     const csvInput = document.getElementById('csvFileInput');
     const dropzoneText = document.getElementById('csvDropzoneText');
     const uploadForm = document.getElementById('sgUploadForm');
     const analyzeBtn = document.getElementById('btnAnalyzeAI');
 
-    // Helper untuk mengupdate status stepper AI dari luar/backend
+    // untuk update status stepper AI dari luar/backend
     window.setAIProcessStep = (stepNumber, state = 'pending') => {
         const stepEl = document.querySelector(`.sg-step[data-step="${stepNumber}"]`);
         if (!stepEl) return;
@@ -119,6 +119,23 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let i = 1; i <= 5; i += 1) {
             window.setAIProcessStep(i, 'pending');
         }
+    };
+
+    const renderUploadPdfPreview = (data = {}) => {
+        const pdfCard = document.getElementById('uploadPdfPreviewCard');
+        const pdfName = document.getElementById('uploadPdfFilename');
+        const pdfView = document.getElementById('uploadPdfViewBtn');
+        const pdfDownload = document.getElementById('uploadPdfDownloadBtn');
+
+        if (!pdfCard) return;
+
+        const fileName = data.pdf_name || 'Draf_Banding_Shopee.pdf';
+        const pdfUrl = data.pdf_url || '#';
+
+        if (pdfName) pdfName.textContent = fileName;
+        if (pdfView) pdfView.href = pdfUrl;
+        if (pdfDownload) pdfDownload.href = pdfUrl;
+        pdfCard.hidden = false;
     };
 
     const updateDropzoneLabel = (file) => {
@@ -160,7 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Label nama file untuk 3 kotak bukti pendukung
+    // nama file untuk 3 kotak bukti pendukung
     document.querySelectorAll('.sg-evidence-box input[type="file"]').forEach((input) => {
         input.addEventListener('change', () => {
             const box = input.closest('.sg-evidence-box');
@@ -178,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Preview alur centang otomatis saat tombol Analisis diklik (selama belum ada endpoint backend)
+    // alur centang otomatis 
     if (uploadForm && analyzeBtn) {
         uploadForm.addEventListener('submit', (e) => {
             if (uploadForm.dataset.submitting === 'true') return;
@@ -198,14 +215,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
             setTimeout(() => {
                 window.setAIProcessStep(3, 'done');
-                window.setAIProcessStep(4, 'active');
+                window.setAIProcessStep(4, 'done');
+                window.setAIProcessStep(5, 'active');
+
+                renderUploadPdfPreview({
+                    pdf_name: 'Draf_Banding_Shopee_Dummy.pdf',
+                    pdf_url: '/samples/Draf_Banding_Shopee_Dummy.pdf',
+                });
+
                 uploadForm.dataset.submitting = 'false';
                 analyzeBtn.disabled = false;
             }, 1450);
-        });
+        }); 
     }
 
-    // 5. Halaman Perlu Persetujuan (Human-in-the-Loop)
+    // 5. perlu persetujuan
     const approvalPage = document.getElementById('sgApprovalPage');
     if (approvalPage) {
         const formatIDR = (val) =>
@@ -355,7 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            // Setelah disetujui / dibatalkan, hapus dari antrean menunggu persetujuan
+            // setelah disetujui / dibatalkan, hapus dari antrean menunggu persetujuan
             cases = cases.filter((c) => c.code !== selectedCode);
             if (document.getElementById('revisionNotes')) {
                 document.getElementById('revisionNotes').value = '';
@@ -377,7 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('btnReviseCase')?.addEventListener('click', () => resolveSelectedCase('revise'));
         document.getElementById('btnApproveCase')?.addEventListener('click', () => resolveSelectedCase('approve'));
 
-        // Helper global untuk mengisi kasus dari backend/API
+        // untuk mengisi kasus dari backend/API
         window.setApprovalCases = (newCases = []) => {
             cases = Array.isArray(newCases) ? newCases : [];
             selectedCode = cases[0]?.code ?? null;
@@ -387,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderQueue();
     }
 
-        // 6. Halaman Kasus Sengketa & Modal Detail
+        // 6. kasus sengketa 
     const disputesPage = document.getElementById('sgDisputesPage');
     if (disputesPage) {
         const formatRp = (num) =>
@@ -657,7 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTable();
     }
 
-        // 7. Halaman Riwayat & Arsip + Ekspor Rekap Bulanan
+        // riwayat & arsip 
     const historyPage = document.getElementById('sgHistoryPage');
     if (historyPage) {
         const formatRp = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
@@ -896,7 +920,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        // Filter pill & search & select
+        // search & select
         historyPage.querySelectorAll('.sg-history-pill').forEach((btn) => {
             btn.addEventListener('click', () => {
                 historyPage.querySelectorAll('.sg-history-pill').forEach((b) => b.classList.remove('is-active'));
@@ -926,7 +950,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderHistoryTable();
         });
 
-        // Popover Ekspor Rekap Bulanan
+        // ekspor rekap bulanan
         exportBtn?.addEventListener('click', () => {
             if (!exportPopover) return;
             const willOpen = exportPopover.hidden;
@@ -957,7 +981,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Aksi dokumen per baris
+        // dokumen per baris
         tbody.addEventListener('click', (e) => {
             const noteBtn = e.target.closest('[data-open-note]');
             if (noteBtn) {
@@ -1005,7 +1029,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Helper global jika data arsip dikirim dari backend/API
+        // jika data arsip dikirim dari backend/API
         window.setArchiveCases = (newCases = []) => {
             archiveCases = Array.isArray(newCases) ? newCases : [];
             currentPage = 1;
@@ -1015,7 +1039,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderHistoryTable();
     }
 
-           // 8. Dasbor — Peringatan Tenggat Waktu Dinamis
+           // 8. dasbor — peringatan tenggat waktu 
     const dashboardPage = document.getElementById('sgDashboardPage');
     if (dashboardPage) {
         const listEl = document.getElementById('dashboardDeadlineList');
@@ -1081,7 +1105,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        // Helper global agar bisa di-update dari backend/API atau setelah upload
+        // agar bisa di-update dari backend/API atau setelah upload
         window.setDashboardDeadlineCases = (newCases = []) => {
             rawCases = Array.isArray(newCases) ? newCases : [];
             renderDeadlines(rawCases);
@@ -1090,7 +1114,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderDeadlines(rawCases);
     }
 
-        // 9. Halaman Simulasi Shopee (Mock API & Kotak Masuk)
+        // 9. simulasi shopee 
     const simPage = document.getElementById('sgSimulationPage');
     if (simPage) {
         const listEl = document.getElementById('simTicketList');
@@ -1102,7 +1126,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const endpointUrl = simPage.dataset.endpointUrl || endpointPath;
 
         const escapeHtml = (val) =>
-            String(val ?? '')
+            String(val ?? '') 
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
@@ -1205,7 +1229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        // Reset Demo: kosongkan kotak masuk & kembalikan angka ke 0
+        // reset demo
         document.getElementById('btnResetSimDemo')?.addEventListener('click', () => {
             tickets = [];
             renderSimulation();
@@ -1214,7 +1238,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Salin Endpoint ke clipboard
+        // salin endpoint
         const copyBtn = document.getElementById('btnCopyEndpoint');
         copyBtn?.addEventListener('click', async () => {
             try {
@@ -1229,7 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Fallback buka/unduh ringkasan PDF saat belum ada file URL asli
+        // buka/unduh ringkasan PDF saat belum ada file URL asli
         listEl?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-open-sim-pdf]');
             if (!btn) return;
@@ -1252,7 +1276,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => URL.revokeObjectURL(url), 5000);
         });
 
-        // Helper global untuk integrasi backend / Mock API
+        // untuk integrasi backend / Mock API
         window.setSimulationTickets = (newTickets = []) => {
             tickets = Array.isArray(newTickets) ? newTickets : [];
             renderSimulation();
@@ -1271,7 +1295,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        renderSimulation();
+        renderSimulation(); 
     }
 
 });

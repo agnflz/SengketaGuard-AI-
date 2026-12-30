@@ -116,4 +116,34 @@
         </ol>
     </aside>
 </div>
+
+<div class="sg-card sg-pdf-card" id="uploadPdfPreviewCard" hidden>
+    <div class="sg-pdf-card__head">
+        <h3>Draf PDF Banding</h3>
+        <span class="sg-pdf-card__status">Siap Ditinjau</span>
+    </div>
+
+    <div class="sg-pdf-card__body">
+        <div class="sg-pdf-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M14 3v5h5M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+        </div>
+
+        <div class="sg-pdf-card__meta">
+            <strong id="uploadPdfFilename">Draf_Banding_Shopee.pdf</strong>
+            <p>Draf surat pernyataan banding beserta lampiran bukti telah selesai disusun AI.</p>
+        </div>
+    </div>
+
+    <div class="sg-pdf-card__actions">
+        <a href="#" id="uploadPdfViewBtn" class="sg-btn-pdf sg-btn-pdf--outline" target="_blank" rel="noopener">
+            Lihat Preview
+        </a>
+        <a href="#" id="uploadPdfDownloadBtn" class="sg-btn-pdf sg-btn-pdf--primary" download>
+            Unduh PDF
+        </a>
+    </div>
+</div>
 @endsection
