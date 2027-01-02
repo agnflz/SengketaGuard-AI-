@@ -56,7 +56,25 @@ Route::middleware('auth:sanctum')->group(function () {
         [CaseCsvController::class, 'store']
     );
 
-    // Hasil analisis AI
+    // Proses analisis AI melalui FastAPI
+    Route::post(
+        '/dispute-cases/{caseId}/analyze',
+        [AiAnalysisController::class, 'analyze']
+    );
+
+    // Membuat draf keberatan melalui FastAPI
+    Route::post(
+        '/dispute-cases/{caseId}/generate-appeal',
+        [AiAnalysisController::class, 'generateAppeal']
+    );
+
+    // Membuat dokumen PDF melalui FastAPI
+    Route::post(
+        '/dispute-cases/{caseId}/generate-pdf',
+        [AiAnalysisController::class, 'generatePdf']
+    );
+
+    // Mengambil hasil analisis AI
     Route::get(
         '/dispute-cases/{caseId}/analysis',
         [AiAnalysisController::class, 'show']
@@ -105,5 +123,4 @@ Route::middleware('auth:sanctum')->group(function () {
         '/mock-shopee/inbox',
         [MockShopeeController::class, 'index']
     );
-
 });
