@@ -1,4 +1,62 @@
 document.addEventListener('DOMContentLoaded', () => {
+    // Helper bersama untuk sanitasi teks & URL dari data/API
+    const escapeHtml = (val) =>
+        String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+    const isSafeUrl = (url) => {
+        if (!url || typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        return trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed);
+    };
+
+    const getCsrfToken = () =>
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    const apiRequest = async (url, options = {}) => {
+        const method = (options.method || 'GET').toUpperCase();
+        const isFormData = options.body instanceof FormData;
+        const headers = {
+            Accept: 'application/json',
+            ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+            ...(options.headers || {}),
+        };
+
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+            const csrf = getCsrfToken();
+            if (csrf && !headers['X-CSRF-TOKEN']) {
+                headers['X-CSRF-TOKEN'] = csrf;
+            }
+        }
+
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            ...options,
+            method,
+            headers,
+        });
+
+        let payload = null;
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            payload = await response.json().catch(() => null);
+        }
+
+        if (!response.ok) {
+            const message = payload?.message || `HTTP ${response.status}`;
+            const error = new Error(message);
+            error.status = response.status;
+            error.payload = payload;
+            throw error;
+        }
+
+        return payload;
+    };
+
     // 1. Legacy mobile drawer (data-sidebar-*)
     const legacyToggle = document.querySelector('[data-sidebar-toggle]');
     const legacySidebar = document.querySelector('[data-sidebar]');
@@ -294,33 +352,44 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const renderDetail = (item) => {
+            const headingEl = document.getElementById('detailHeading');
+            const amountEl = document.getElementById('detailAmount');
+
             if (!item) {
                 if (detailContentEl) detailContentEl.hidden = true;
                 if (detailEmptyEl) detailEmptyEl.hidden = false;
-                document.getElementById('detailHeading').textContent = 'Detail & Kartu Keputusan';
-                document.getElementById('detailAmount').textContent = '';
+                if (headingEl) headingEl.textContent = 'Detail & Kartu Keputusan';
+                if (amountEl) amountEl.textContent = '';
                 return;
             }
 
             if (detailContentEl) detailContentEl.hidden = false;
             if (detailEmptyEl) detailEmptyEl.hidden = true;
 
-            document.getElementById('detailHeading').textContent = `Detail & Kartu Keputusan: ${item.code}`;
-            document.getElementById('detailAmount').textContent = formatIDR(item.amount);
-            document.getElementById('detailCaseTitle').textContent = `${item.code} • ${item.product}`;
-            document.getElementById('detailBuyer').textContent = `Pembeli: ${item.buyer}`;
-            document.getElementById('detailRecommendation').textContent = item.recommendation || 'Ajukan Banding';
-            document.getElementById('detailAnalysis').textContent = item.analysis || '';
-            document.getElementById('detailDisputeValue').textContent = formatIDR(item.amount);
-            document.getElementById('detailDeduction').textContent = formatIDR(item.deduction || 0);
-            document.getElementById('detailPotentialReturn').textContent = formatIDR(
+            const setText = (id, value) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = value;
+            };
+
+            setText('detailHeading', `Detail & Kartu Keputusan: ${item.code}`);
+            setText('detailAmount', formatIDR(item.amount));
+            setText('detailCaseTitle', `${item.code} • ${item.product}`);
+            setText('detailBuyer', `Pembeli: ${item.buyer}`);
+            setText('detailRecommendation', item.recommendation || 'Ajukan Banding');
+            setText('detailAnalysis', item.analysis || '');
+            setText('detailDisputeValue', formatIDR(item.amount));
+            setText('detailDeduction', formatIDR(item.deduction || 0));
+            setText('detailPotentialReturn', formatIDR(
                 item.potential_return ?? (item.amount || 0) - (item.deduction || 0)
-            );
-            document.getElementById('detailDeadline').textContent = item.deadline_label || '-';
-            document.getElementById('detailPdfName').textContent =
-                `Pratinjau Draf PDF Banding (${item.pdf_name || `Draf_Banding_${item.code}.pdf`})`;
-            document.getElementById('detailPdfDownload').href = item.pdf_url || '#';
-            document.getElementById('detailPdfFullscreen').href = item.pdf_url || '#';
+            ));
+            setText('detailDeadline', item.deadline_label || '-');
+            setText('detailPdfName', `Pratinjau Draf PDF Banding (${item.pdf_name || `Draf_Banding_${item.code}.pdf`})`);
+
+            const safePdfUrl = isSafeUrl(item.pdf_url) ? item.pdf_url : '#';
+            const downloadEl = document.getElementById('detailPdfDownload');
+            const fullscreenEl = document.getElementById('detailPdfFullscreen');
+            if (downloadEl) downloadEl.href = safePdfUrl;
+            if (fullscreenEl) fullscreenEl.href = safePdfUrl;
         };
 
         const renderQueue = () => {
@@ -347,12 +416,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.type = 'button';
                 btn.className = `sg-queue-item ${item.code === selectedCode ? 'is-selected' : ''}`;
                 btn.innerHTML = `
-                    <div class="sg-queue-item__top">${item.code} | ${item.product}</div>
-                    <div class="sg-queue-item__sub">${item.marketplace || 'Shopee'} ↔ ${item.buyer}</div>
-                    <div class="sg-queue-item__rec">Rekomendasi AI: ${item.recommendation || 'Ajukan Banding'}</div>
+                    <div class="sg-queue-item__top">${escapeHtml(item.code)} | ${escapeHtml(item.product)}</div>
+                    <div class="sg-queue-item__sub">${escapeHtml(item.marketplace || 'Shopee')} ↔ ${escapeHtml(item.buyer)}</div>
+                    <div class="sg-queue-item__rec">Rekomendasi AI: ${escapeHtml(item.recommendation || 'Ajukan Banding')}</div>
                     <div class="sg-queue-item__meta">
                         <strong>${formatIDR(item.amount)}</strong> • Tenggat:
-                        <span class="sg-queue-item__deadline">▲ ${item.deadline_short || '-'}</span>
+                        <span class="sg-queue-item__deadline">▲ ${escapeHtml(item.deadline_short || '-')}</span>
                     </div>
                     <div class="sg-queue-item__status">● Menunggu Persetujuan</div>
                 `;
@@ -411,7 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderQueue();
     }
 
-        // 6. kasus sengketa 
+    // 6. kasus sengketa 
     const disputesPage = document.getElementById('sgDisputesPage');
     if (disputesPage) {
         const formatRp = (num) =>
@@ -490,10 +559,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            document.getElementById('kpiActiveCases').textContent = String(counts.all);
-            document.getElementById('kpiPendingApproval').textContent = String(counts.pending_approval);
-            document.getElementById('kpiRecoveredFunds').textContent = formatCompactMillion(recoveredTotal);
-            document.getElementById('kpiRecoveredMeta').textContent = `Dari ${completedCount} kasus selesai`;
+            const setText = (id, value) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = value;
+            };
+
+            setText('kpiActiveCases', String(counts.all));
+            setText('kpiPendingApproval', String(counts.pending_approval));
+            setText('kpiRecoveredFunds', formatCompactMillion(recoveredTotal));
+            setText('kpiRecoveredMeta', `Dari ${completedCount} kasus selesai`);
 
             Object.entries(counts).forEach(([key, val]) => {
                 const el = disputesPage.querySelector(`[data-count="${key}"]`);
@@ -519,17 +593,26 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!item || !modalEl) return;
 
             modalCaseCode = item.code;
-            document.getElementById('modalCaseTitle').textContent = `Detail Kasus ${item.code}`;
 
-            const chip = document.getElementById('modalStatusChip');
+        const titleEl = document.getElementById('modalCaseTitle');
+        if (titleEl) titleEl.textContent = `Detail Kasus ${item.code}`;
+
+        const chip = document.getElementById('modalStatusChip');
+        if (chip) {
             chip.textContent = STATUS_LABELS[item.status] || item.status_label || item.status;
-            chip.className = `sg-status-chip is-${item.status}`;
+            const safeStatus = String(item.status || '').replace(/[^a-z0-9_-]/gi, '');
+            chip.className = `sg-status-chip${safeStatus ? ` is-${safeStatus}` : ''}`;
+        }
 
-            document.getElementById('modalTicketMeta').textContent =
-                `No. Tiket: ${item.ticket || '-'} • Terkirim: ${item.submitted_at || item.date || '-'}`;
+        const ticketMetaEl = document.getElementById('modalTicketMeta');
+        if (ticketMetaEl) {
+        ticketMetaEl.textContent =
+            `No. Tiket: ${item.ticket || '-'} • Terkirim: ${item.submitted_at || item.date || '-'}`;
+        }
 
-            const stepLimit = Number(item.timeline_step || 4);
-            const timelineEl = document.getElementById('modalTimeline');
+        const stepLimit = Number(item.timeline_step || 4);
+        const timelineEl = document.getElementById('modalTimeline');
+        if (timelineEl) {
             timelineEl.innerHTML = TIMELINE_STEPS.map((label, idx) => {
                 const stepNum = idx + 1;
                 let stateClass = '';
@@ -544,25 +627,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 return `
                     <div class="sg-timeline__step ${stateClass}">
                         <div class="sg-timeline__dot">${icon}</div>
-                        <div class="sg-timeline__label">${label}</div>
+                        <div class="sg-timeline__label">${escapeHtml(label)}</div>
                     </div>
-                `;
+                 `;
             }).join('');
+        }
 
-            document.getElementById('modalSummaryList').innerHTML = `
-                <div>Toko: ${item.store}</div>
-                <div>Pembeli: ${item.buyer}</div>
-                <div>Masalah: ${item.issue}</div>
+        const summaryEl = document.getElementById('modalSummaryList');
+        if (summaryEl) {
+            summaryEl.innerHTML = `
+                <div>Toko: ${escapeHtml(item.store)}</div>
+                <div>Pembeli: ${escapeHtml(item.buyer)}</div>
+                <div>Masalah: ${escapeHtml(item.issue)}</div>
                 <div>Nilai: ${formatRp(item.amount)}</div>
-                <div>Alasan: ${item.reason || '-'}</div>
+                <div>Alasan: ${escapeHtml(item.reason || '-')}</div>
             `;
+        }
 
-            document.getElementById('modalPdfName').textContent =
-                item.pdf_name || `banding-${item.code}-final.pdf`;
+        const pdfNameEl = document.getElementById('modalPdfName');
+        if (pdfNameEl) {
+            pdfNameEl.textContent = item.pdf_name || `banding-${item.code}-final.pdf`;
+        }
 
-            modalEl.hidden = false;
-            modalEl.setAttribute('aria-hidden', 'false');
-        };
+        modalEl.hidden = false;
+        modalEl.setAttribute('aria-hidden', 'false');
+    };
 
         const closeDetailModal = () => {
             if (!modalEl) return;
@@ -593,17 +682,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 const action = getActionConfig(item);
                 const statusText = STATUS_LABELS[item.status] || item.status_label || item.status;
 
+                const safeHref = isSafeUrl(action.href) ? action.href : '#';
                 const actionHtml = action.type === 'link'
-                    ? `<a href="${action.href}" class="sg-action-btn ${action.cls}">${action.label}</a>`
-                    : `<button type="button" class="sg-action-btn ${action.cls}" data-open-detail="${item.code}">${action.label}</button>`;
+                    ? `<a href="${escapeHtml(safeHref)}" class="sg-action-btn ${escapeHtml(action.cls)}">${escapeHtml(action.label)}</a>`
+                    : `<button type="button" class="sg-action-btn ${escapeHtml(action.cls)}" data-open-detail="${escapeHtml(item.code)}">${escapeHtml(action.label)}</button>`;
 
                 tr.innerHTML = `
-                    <td><strong>${item.code}</strong></td>
-                    <td>${item.store} ↔ ${item.buyer}</td>
-                    <td>${item.issue}</td>
+                    <td><strong>${escapeHtml(item.code)}</strong></td>
+                    <td>${escapeHtml(item.store)} ↔ ${escapeHtml(item.buyer)}</td>
+                    <td>${escapeHtml(item.issue)}</td>
                     <td>${formatRp(item.amount)}</td>
-                    <td><span class="sg-status-chip is-${item.status}">${statusText}</span></td>
-                    <td>${item.date}</td>
+                    <td><span class="sg-status-chip is-${escapeHtml(item.status)}">${escapeHtml(statusText)}</span></td>
+                    <td>${escapeHtml(item.date)}</td>
                     <td>${actionHtml}</td>
                 `;
                 tbody.appendChild(tr);
@@ -681,7 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTable();
     }
 
-        // riwayat & arsip 
+    // 7. riwayat & arsip 
     const historyPage = document.getElementById('sgHistoryPage');
     if (historyPage) {
         const formatRp = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
@@ -792,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
             archiveCases.forEach((c) => {
                 if (counts[c.status] !== undefined) counts[c.status] += 1;
                 if (c.status === 'funds_recovered') {
-                    recoveredAmount += Number(c.amount || 0);
+                            recoveredAmount += Number(c.amount || 0);
                 }
             });
 
@@ -803,22 +893,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (archiveCases.length === 0 && isPlaceholder) return;
 
-            document.getElementById('kpiTotalArchive').textContent = `${counts.all} Kasus`;
+            const setHistoryText = (id, value) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = value;
+            };
+
+            setHistoryText('kpiTotalArchive', `${counts.all} Kasus`);
             const totalMetaEl = document.getElementById('kpiTotalArchiveMeta');
             if (totalMetaEl) {
-            totalMetaEl.textContent = counts.all > 0
-            ? 'Telah selesai & diarsipkan'
-            : 'Menunggu data arsip';
+                totalMetaEl.textContent = counts.all > 0
+                    ? 'Telah selesai & diarsipkan'
+                    : 'Menunggu data arsip';
             }
-
-            document.getElementById('kpiArchiveRecovered').textContent = formatRp(recoveredAmount);
-            document.getElementById('kpiArchiveRecoveredMeta').textContent =
-                `Berhasil dipulihkan dari ${counts.funds_recovered} kasus`;
-            document.getElementById('kpiArchiveRejected').textContent =
-                `${counts.appeal_rejected + counts.closed} Kasus`;
+            setHistoryText('kpiArchiveRecovered', formatRp(recoveredAmount));
+            setHistoryText(
+                'kpiArchiveRecoveredMeta',
+                `Berhasil dipulihkan dari ${counts.funds_recovered} kasus`
+            );
+            setHistoryText(
+                'kpiArchiveRejected',
+                `${counts.appeal_rejected + counts.closed} Kasus`
+            );
         };
 
         const renderPlaceholderRows = () => {
+            if (!tbody || !emptyState || !paginationInfo || !paginationControls) return;
             tbody.innerHTML = '';
             emptyState.hidden = true;
 
@@ -842,19 +941,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const openNoteModal = (item) => {
             if (!noteModal || !item) return;
-            document.getElementById('historyNoteTitle').textContent = `Catatan Audit • ${item.code}`;
-            document.getElementById('historyNoteMeta').textContent =
+            const titleEl = document.getElementById('historyNoteTitle');
+            const metaEl = document.getElementById('historyNoteMeta');
+            const bodyEl = document.getElementById('historyNoteBody');
+
+            if (titleEl) titleEl.textContent = `Catatan Audit • ${item.code}`;
+            if (metaEl) metaEl.textContent =
                 `${item.store} ↔ ${item.buyer} • ${item.submitted_at || item.date || '-'}`;
-            document.getElementById('historyNoteBody').innerHTML = `
-                <div><strong>Status:</strong> ${STATUS_MAP[item.status] || item.status}</div>
-                <div><strong>Disetujui/Ditutup Oleh:</strong> ${item.approved_by || '-'}</div>
-                <div><strong>Catatan:</strong> ${item.note || item.reason || 'Tidak ada catatan tambahan.'}</div>
-            `;
+            if (bodyEl) {
+                bodyEl.innerHTML = `
+                    <div><strong>Status:</strong> ${escapeHtml(STATUS_MAP[item.status] || item.status)}</div>
+                    <div><strong>Disetujui/Ditutup Oleh:</strong> ${escapeHtml(item.approved_by || '-')}</div>
+                    <div><strong>Catatan:</strong> ${escapeHtml(item.note || item.reason || 'Tidak ada catatan tambahan.')}</div>
+                `;
+            }
+
             noteModal.hidden = false;
             noteModal.setAttribute('aria-hidden', 'false');
         };
 
         const renderHistoryTable = () => {
+            if (!tbody || !emptyState || !paginationInfo || !paginationControls) return;
             renderKpisAndCounts();
 
             if (archiveCases.length === 0 && isPlaceholder) {
@@ -884,21 +991,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 const tr = document.createElement('tr');
                 const statusLabel = STATUS_MAP[item.status] || item.status_label || item.status;
 
-                const docActionHtml = item.status === 'closed' && !item.pdf_url
-                    ? `<button type="button" class="sg-doc-btn" data-open-note="${item.code}">📄 Lihat Catatan</button>`
-                    : item.pdf_url
-                        ? `<a href="${item.pdf_url}" target="_blank" rel="noopener" class="sg-doc-btn">📄 Unduh PDF</a>`
-                        : `<button type="button" class="sg-doc-btn" data-download-case-pdf="${item.code}">📄 Unduh PDF</button>`;
+                const safePdfUrl = isSafeUrl(item.pdf_url) ? item.pdf_url : '';
+                const docActionHtml = item.status === 'closed' && !safePdfUrl
+                    ? `<button type="button" class="sg-doc-btn" data-open-note="${escapeHtml(item.code)}">📄 Lihat Catatan</button>`
+                    : safePdfUrl
+                        ? `<a href="${escapeHtml(safePdfUrl)}" target="_blank" rel="noopener" class="sg-doc-btn">📄 Unduh PDF</a>`
+                        : `<button type="button" class="sg-doc-btn" data-download-case-pdf="${escapeHtml(item.code)}">📄 Unduh PDF</button>`;
 
                 tr.innerHTML = `
-                    <td><strong>${item.code}</strong></td>
-                    <td>${item.store} ↔ ${item.buyer}</td>
+                    <td><strong>${escapeHtml(item.code)}</strong></td>
+                    <td>${escapeHtml(item.store)} ↔ ${escapeHtml(item.buyer)}</td>
                     <td>${formatRp(item.amount)}</td>
-                    <td><span class="sg-status-chip is-${item.status}">${statusLabel}</span></td>
-                    <td>${item.ticket || '-'} • ${item.submitted_at || item.date || '-'}</td>
-                    <td>${item.approved_by || '-'}</td>
+                    <td><span class="sg-status-chip is-${escapeHtml(item.status)}">${escapeHtml(statusLabel)}</span></td>
+                    <td>${escapeHtml(item.ticket || '-')} • ${escapeHtml(item.submitted_at || item.date || '-')}</td>
+                    <td>${escapeHtml(item.approved_by || '-')}</td>
                     <td>${docActionHtml}</td>
                 `;
+
                 tbody.appendChild(tr);
             });
 
@@ -982,7 +1091,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // dokumen per baris
-        tbody.addEventListener('click', (e) => {
+        tbody?.addEventListener('click', (e) => {
             const noteBtn = e.target.closest('[data-open-note]');
             if (noteBtn) {
                 const item = archiveCases.find((c) => c.code === noteBtn.dataset.openNote);
@@ -1039,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderHistoryTable();
     }
 
-           // 8. dasbor — peringatan tenggat waktu 
+    // 8. dasbor — peringatan tenggat waktu 
     const dashboardPage = document.getElementById('sgDashboardPage');
     if (dashboardPage) {
         const listEl = document.getElementById('dashboardDeadlineList');
@@ -1096,13 +1205,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.href = `${approvalUrl}?case=${encodeURIComponent(item.code || '')}`;
                 card.className = 'sg-deadline-item';
                 card.innerHTML = `
-                    <div class="sg-deadline-item__code">${item.code || 'Kasus'}</div>
+                    <div class="sg-deadline-item__code">${escapeHtml(item.code || 'Kasus')}</div>
                     <div class="sg-deadline-item__meta">
-                        ${item.product || '-'} • ${item.deadline_short || 'Menunggu keputusan'}
+                        ${escapeHtml(item.product || '-')} • ${escapeHtml(item.deadline_short || 'Menunggu keputusan')}
                     </div>
                 `;
                 listEl.appendChild(card);
-            });
+            }); 
         };
 
         // agar bisa di-update dari backend/API atau setelah upload
@@ -1114,7 +1223,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderDeadlines(rawCases);
     }
 
-        // 9. simulasi shopee 
+    // 9. simulasi shopee 
     const simPage = document.getElementById('sgSimulationPage');
     if (simPage) {
         const listEl = document.getElementById('simTicketList');
@@ -1124,20 +1233,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const logEl = document.getElementById('simRealtimeLog');
         const endpointPath = simPage.dataset.endpointPath || '/api/mock-shopee/dispute';
         const endpointUrl = simPage.dataset.endpointUrl || endpointPath;
-
-        const escapeHtml = (val) =>
-            String(val ?? '') 
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-
-        const isSafeUrl = (url) => {
-            if (!url || typeof url !== 'string') return false;
-            const trimmed = url.trim();
-            return trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed);
-        };
 
         const formatRp = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
