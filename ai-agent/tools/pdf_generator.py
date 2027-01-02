@@ -1,6 +1,3 @@
-
-from fileinput import filename
-
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -10,7 +7,11 @@ from reportlab.lib import colors
 
 from tools.calculator import read_and_calculate
 from tools.dispute_analyzer import analyze_dispute
+
 from pathlib import Path
+import re
+import uuid
+
 
 def generate_pdf(transaction):
 
@@ -30,8 +31,17 @@ def generate_pdf(transaction):
     OUTPUT_DIR = BASE_DIR / "output"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Nama file PDF
-    filename = str(OUTPUT_DIR / f"keberatan_{order_id}.pdf")
+    # Membersihkan ID pesanan untuk nama file
+    safe_order_id = re.sub(
+        r"[^A-Za-z0-9_-]",
+        "_",
+        str(order_id)
+    )
+
+    # Membuat nama file unik
+    filename = str(
+        OUTPUT_DIR / f"keberatan_{safe_order_id}_{uuid.uuid4().hex[:8]}.pdf"
+    )
 
     # Membuat dokumen PDF
     pdf = SimpleDocTemplate(
@@ -88,13 +98,15 @@ def generate_pdf(transaction):
     ]
 
     for paragraph in paragraphs:
-        content.append(Paragraph(paragraph or "&nbsp;", styles["Normal"]))
+        content.append(
+            Paragraph(paragraph or "&nbsp;", styles["Normal"])
+        )
         content.append(Spacer(1, 10))
 
     # Membuat file PDF
     pdf.build(content)
 
-    return str(filename)
+    return filename
 
 
 def main():
